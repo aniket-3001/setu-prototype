@@ -139,6 +139,11 @@
   .view.active { display: block; }
 
   /* ---------- Dashboard ---------- */
+  .dash-title {
+    font-family: 'Bitter', serif;
+    font-size: 22px;
+    margin: 0 0 16px;
+  }
   .alert-banner {
     display: inline-flex;
     align-items: center;
@@ -319,16 +324,17 @@
     <span class="logo">Setu</span>
     <span class="protobadge">PROTOTYPE</span>
     <div class="tabs">
-      <button class="tab" data-tab="Dashboard" onclick="go('dashboard')">Dashboard</button>
-      <button class="tab" data-tab="Merchants" onclick="go('dashboard')">Merchants</button>
-      <button class="tab" data-tab="Dealers" onclick="go('dashboard')">Dealers</button>
+      <button class="tab" data-tab="Dashboard" onclick="showDashboard(null)">Dashboard</button>
+      <button class="tab" data-tab="Merchants" onclick="showDashboard('Merchant')">Merchants</button>
+      <button class="tab" data-tab="Dealers" onclick="showDashboard('Dealer')">Dealers</button>
       <button class="tab" data-tab="Reviews" onclick="go('review','horizon')">Reviews</button>
     </div>
   </nav>
   <div class="breadcrumb" id="breadcrumb"></div>
   <main>
     <section id="view-dashboard" class="view">
-      <div class="alert-banner">3 accounts need review</div>
+      <h1 class="dash-title" id="dash-title">Dashboard</h1>
+      <div class="alert-banner" id="dash-alert">3 accounts need review</div>
       <table class="dash">
         <thead><tr><th>Name</th><th>Type</th><th>Score</th><th>Status</th></tr></thead>
         <tbody id="dash-rows"></tbody>
@@ -422,11 +428,18 @@
   };
 
   let horizonDecision = null;
+  let dashboardFilter = null; // null = all, 'Merchant', 'Dealer'
 
   function renderDashboard() {
+    document.getElementById('dash-title').textContent =
+      dashboardFilter ? dashboardFilter + 's' : 'Dashboard';
+    const entries = Object.entries(RECORDS).filter(([, r]) => !dashboardFilter || r.type === dashboardFilter);
+    const flaggedVisible = entries.some(([key, r]) => r.flagged && !horizonDecision);
+    document.getElementById('dash-alert').style.display = flaggedVisible ? '' : 'none';
+
     const tbody = document.getElementById('dash-rows');
     tbody.innerHTML = '';
-    Object.entries(RECORDS).forEach(([key, r]) => {
+    entries.forEach(([key, r]) => {
       const tr = document.createElement('tr');
       if (r.flagged && !horizonDecision) tr.className = 'flagged';
       tr.onclick = () => go('profile', key);
@@ -441,6 +454,11 @@
         <td><span class="pill ${statusCls}">${statusLabel}</span>${r.flagged && !horizonDecision ? '<span class="row-hint">&larr; click to open its profile</span>' : ''}</td>`;
       tbody.appendChild(tr);
     });
+  }
+
+  function showDashboard(filter) {
+    dashboardFilter = filter;
+    go('dashboard');
   }
 
   function renderProfile(key) {
@@ -481,7 +499,7 @@
 
   function setActiveTab(view, key) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    let label = { dashboard: 'Dashboard', review: 'Reviews' }[view];
+    let label = { dashboard: dashboardFilter ? dashboardFilter + 's' : 'Dashboard', review: 'Reviews' }[view];
     if (view === 'profile' && key) label = RECORDS[key].type === 'Dealer' ? 'Dealers' : 'Merchants';
     if (label) {
       document.querySelectorAll('.tab').forEach(t => { if (t.dataset.tab === label) t.classList.add('active'); });
@@ -495,7 +513,8 @@
     renderBreadcrumb(view, key);
     if (view === 'dashboard') renderDashboard();
     if (view === 'profile') renderProfile(key);
-    location.hash = view + (key ? '/' + key : '');
+    const hashKey = view === 'dashboard' && dashboardFilter ? dashboardFilter.toLowerCase() : key;
+    location.hash = view + (hashKey ? '/' + hashKey : '');
     window.scrollTo(0, 0);
     try { document.querySelector('main').scrollTop = 0; } catch (e) {}
   }
@@ -521,9 +540,13 @@
   function boot() {
     const hash = location.hash.replace('#', '');
     const [view, key] = hash.split('/');
-    if (view === 'profile' && RECORDS[key]) go('profile', key);
-    else if (view === 'review') go('review', 'horizon');
-    else go('dashboard');
+    if (view === 'profile' && RECORDS[key]) { dashboardFilter = null; go('profile', key); }
+    else if (view === 'review') { dashboardFilter = null; go('review', 'horizon'); }
+    else if (view === 'dashboard' && (key === 'merchant' || key === 'dealer')) {
+      dashboardFilter = key === 'merchant' ? 'Merchant' : 'Dealer';
+      go('dashboard');
+    }
+    else { dashboardFilter = null; go('dashboard'); }
   }
   window.addEventListener('hashchange', boot);
   boot();
